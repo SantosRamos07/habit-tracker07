@@ -25,7 +25,8 @@ nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:gr
 const main=document.querySelector('main'),colors=['#c5fa70','#89d9ff','#d4afff','#ffbf84','#80eed8'],key='habitbro.v1'
 let list=[],muted=false,chart=false,editing,ctx,period=7
 function read(){try{list=JSON.parse(localStorage.getItem(key)||'[]');muted=localStorage.silent==='yes'}catch{alert('No se pudo leer el almacenamiento local.')}}
-function save(){try{localStorage.setItem(key,JSON.stringify(list))}catch{alert('Sin espacio para guardar. Los cambios podrían perderse.')}render()}
+function persist(){try{localStorage.setItem(key,JSON.stringify(list))}catch{alert('Sin espacio para guardar. Los cambios podrían perderse.')}}
+function save(){render();persist()}
 function day(){let d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
 function label(n,long=false){return new Date(n*86400000).toLocaleDateString('es-HN',{day:'numeric',month:long?'long':'short',weekday:long?'long':undefined,timeZone:'UTC'})}
 const escapeName=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
@@ -37,7 +38,7 @@ function create(name){name=name.trim();if(!valid(name))return;list.unshift({name
 function valid(name,index=-1){if(!name||list.some((h,i)=>i!==index&&h.name.toLowerCase()===name.toLowerCase())){alert('Escribí un nombre único.');return false}return true}
 add.onsubmit=e=>{e.preventDefault();create(habit.value)}
 function edit(i){editing=i;rename.value=list[i].name;changes=[...list[i].week];picker(editWeek,changes);modal.showModal()}
-change.onsubmit=e=>{e.preventDefault();let name=rename.value.trim();if(valid(name,editing)){list[editing].week=changes;list[editing].name=name;modal.close();save()}}
+change.onsubmit=e=>{e.preventDefault();let name=rename.value.trim();if(valid(name,editing)){closeDays(list[editing],day());list[editing].week=changes;list[editing].name=name;modal.close();save()}}
 removeBtn.onclick=()=>{if(confirm('¿Eliminar este hábito y todo su historial?')){list.splice(editing,1);modal.close();save()}}
 sound.onclick=()=>{muted=!muted;try{localStorage.silent=muted?'yes':'no'}catch{}render()}
 const names=['Lu','Ma','Mi','Ju','Vi','Sá','Do'],all=names.map((_,i)=>i),date=d=>new Date(d*86400000),wd=d=>(d+3)%7
@@ -48,7 +49,7 @@ function picker(box,arr){
  if(arr.includes(i)){if(arr.length===1)return alert('Seleccioná al menos un día.');arr.splice(arr.indexOf(i),1)}else arr.push(i)
  picker(box,arr)}
 }
-const planned=(h,d)=>h.week.includes(wd(d)),due=(h,d)=>d>=h.start&&planned(h,d),done=(h,d)=>h.days.includes(d),cold=(h,d)=>due(h,d)&&h.ice.includes(d)
+const planned=(h,d)=>h.week.includes(wd(d)),due=(h,d)=>d>=h.start&&planned(h,d),done=(h,d)=>h.days.includes(d),cold=(h,d)=>due(h,d)&&!done(h,d)&&h.ice.includes(d)
 function streak(h,t){
  let n=0
  for(let d=t;d>=h.start;d--){
@@ -61,13 +62,34 @@ function streak(h,t){
 function toggle(i,d){
  let h=list[i];if(d>day())return
  h.start=Math.min(h.start,d)
- h.ice=h.ice.filter(x=>x!==d)
+ closeDays(h,day())
  let on=!done(h,d);h.days=on?[...h.days,d]:h.days.filter(x=>x!==d)
  save();if(on)celebrate()
 }
-function freeze(i,d){
- let h=list[i];if(!due(h,d)||done(h,d)||d>=day())return
- h.ice=cold(h,d)?h.ice.filter(x=>x!==d):[...h.ice,d];save()
+const monday=d=>d-wd(d)
+function closeDays(h,t){
+ if(h.nextDay===undefined){
+   // Preserve the first historical protection per week when migrating.
+   const used=new Set()
+   h.ice=h.ice.slice().sort((a,b)=>a-b).filter(d=>{
+     if(d>=t||used.has(monday(d)))return false
+     used.add(monday(d));return true
+   })
+   h.nextDay=t
+   return true
+ }
+ if(h.nextDay>=t)return false
+ const used=new Set(h.ice.map(monday))
+ for(let d=h.nextDay;d<t;d++){
+   if(!due(h,d)||done(h,d)||used.has(monday(d)))continue
+   if(streak(h,d)>0){h.ice.push(d);used.add(monday(d))}
+ }
+ h.nextDay=t
+ return true
+}
+function iceLabel(h,t){
+ const spent=h.ice.find(d=>monday(d)===monday(t))
+ return spent===undefined?'Disponible · 1/1':'Usado el '+label(spent)+' · 0/1'
 }
 function view(v,d=day()){tab=v;selected=d;filter=-1;render()}
 home.onclick=()=>view(0);cal.onclick=()=>view(1);stats.onclick=()=>view(2)
@@ -81,6 +103,9 @@ function summary(group,dates){
 function render(){
  let t=today=day()
  for(let h of list){h.week??=[...all];h.ice??=[];h.start??=Math.min(t,...h.days)}
+ let updated=false
+ for(const h of list)if(closeDays(h,t))updated=true
+ if(updated)persist()
  picker(newWeek,draft)
  sound.textContent=muted?'🔇':'🔊';sound.setAttribute('aria-pressed',!muted)
  dateLabel.textContent=label(t,true)+' · Hoy';heading.textContent=['Tus hábitos','Calendario','Estadísticas'][tab]
@@ -103,7 +128,7 @@ function render(){
  <div class="row sub">Últimos 30 días <b>${m.yes} / ${m.num} previstos</b></div>
  <div class="grid">${dates.map(d=>`<button title="${label(d)}" aria-label="${label(d)} ${cold(h,d)?'congelado':''}" aria-pressed="${done(h,d)}" class="${done(h,d)?'on':cold(h,d)?'ice':due(h,d)?'':'off'}" onclick="toggle(${i},${d})">${date(d).getUTCDate()}</button>`).join('')}</div>
  <div class="row sub">${label(t-29)}<span>Tocá para ajustar</span>Hoy</div>
- <button class="tiny ice" onclick="tab=1;filter=${i};selected=${t-1};render()">❄ Congelar un día</button></article>`
+ <div class="row wrap"><button class="tiny ice" onclick="tab=1;filter=${i};selected=day();render()">❄ ${iceLabel(h,t)}</button><span class="sub">Se renueva el lunes</span></div><p>Si tenés una racha activa, se protege automáticamente a medianoche ante la primera falta de la semana.</p></article>`
  }).join('')||'<article><h2>Ideas para empezar</h2><p>Elegí una o escribí tu propia meta.</p><div class="ideas">'+['Entrenar','Leer 20 minutos','Tomar agua','Caminar','Meditar'].map(x=>'<button onclick="create(this.textContent)">'+x+'</button>').join('')+'</div></article>'
 }
 function shiftMonth(n){let a=date(selected);selected=Math.min(today,Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+n,1)/86400000);render()}
@@ -118,10 +143,10 @@ function calendar(group,t){
  <div class="legend"><span style="color:#ff939b">● &lt;40%</span><span style="color:#ffc060">● 40–69%</span><span style="color:#49dfaf">● 70–100%</span><span style="color:#8ecaff">❄ Congelado</span></div>
  <p>Mes · ${m.yes} de ${m.num} previstos · ${m.str} · ${m.ice} congelados</p></article>
  <article><div class="row"><h2>${label(selected,true)}</h2><button class="tiny" onclick="selected=day();render()">Hoy</button></div>
- <p>Elegí una fecha pasada para congelar una falta. El hielo conserva la racha sin sumar un día cumplido.</p>
+ <p>Cada hábito tiene una protección automática de lunes a domingo. Conserva la racha sin sumar un cumplimiento. Corregir el registro no devuelve la protección.</p>
  ${group.map(h=>{
  let i=list.indexOf(h),d=selected,ok=done(h,d),f=cold(h,d)
- return `<div style="border-top:1px solid #34393d;padding:12px 0"><span style="overflow-wrap:anywhere">${escapeName(h.name)}</span><p>${ok?planned(h,d)?'✓ Cumplido':'✓ Extra':f?'❄ Congelado':d<h.start?'Antes del inicio':!planned(h,d)?'Descanso':d===t?'Pendiente':'Sin cumplir'}</p><div class="row wrap"><button class="tiny" onclick="toggle(${i},${d})">${ok?'Desmarcar':'Marcar'}</button>${due(h,d)&&!ok&&d<t?`<button class="tiny ice" onclick="freeze(${i},${d})">${f?'Descongelar':'❄ Congelar'}</button>`:''}</div></div>`
+ return `<div style="border-top:1px solid #34393d;padding:12px 0"><span style="overflow-wrap:anywhere">${escapeName(h.name)}</span><p>${ok?planned(h,d)?'✓ Cumplido':'✓ Extra':f?'❄ Congelado':d<h.start?'Antes del inicio':!planned(h,d)?'Descanso':d===t?'Pendiente':'Sin cumplir'}</p><div class="row wrap"><button class="tiny" onclick="toggle(${i},${d})">${ok?'Desmarcar':'Marcar'}</button></div></div>`
  }).join('')||'<p>Agregá un hábito para empezar.</p>'}</article>`
 }
 function graphs(group,t){
@@ -140,5 +165,9 @@ function graphs(group,t){
  <p>${points.length?'Cada punto representa un día programado.':'Sin días programados en este período.'} Los descansos y extras quedan fuera del cálculo. Las faltas congeladas siguen contando como faltas.</p></article>
  <article><h2>Por hábito</h2>${group.map(h=>{let m=summary([h],dates);return `<div style="--a:${h.color}"><div class="row sub"><span>${escapeName(h.name)}</span><b style="white-space:nowrap">${m.yes}/${m.num} · ${m.str}</b></div><div class="bar"><div style="width:${m.pct||0}%"></div></div></div>`}).join('')||'<p>Agregá tu primer hábito.</p>'}</article>`
 }
-read();render();if(list.length)save();onstorage=()=>{modal.close();read();render()};setInterval(()=>{if(day()!==today)render()},15000);document.onvisibilitychange=()=>{if(!document.hidden&&day()!==today)render()}
+function refresh(){if(day()!==today){let follow=selected===today;read();if(follow)selected=day();render()}}
+function schedule(){let now=new Date(),end=new Date(now);end.setHours(24,0,0,0);setTimeout(()=>{refresh();schedule()},end-now+50)}
+read();render();schedule()
+onstorage=e=>{if(e.key===key||e.key===null){modal.close();read();render()}}
+setInterval(refresh,15000);document.onvisibilitychange=refresh;window.addEventListener('pageshow',refresh)
 </script></html>
