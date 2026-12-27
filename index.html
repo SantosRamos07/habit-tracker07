@@ -13,6 +13,22 @@ nav,article,dialog{background:#191d20;border-radius:20px;border:1px solid #282e3
 dialog{margin:auto;width:min(92%,450px);color:white}dialog::backdrop{background:#000b}dialog input{width:100%;margin:18px 0}.edit{padding:6px 12px;color:var(--gray)}.ideas{display:flex;gap:8px;flex-wrap:wrap}.ideas button{font-size:13px}i{position:fixed;pointer-events:none;width:7px;height:13px;z-index:5}summary{cursor:pointer}article p{line-height:1.6}
 @media(max-width:480px){article{padding:14px}.grid{gap:4px}.grid button{height:32px}nav button{padding:12px 4px}body{padding:18px 12px}}
 nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}.week button{padding:10px 0;font-size:13px}.week [aria-pressed=true]{background:#344327;color:var(--lime);box-shadow:inset 0 0 0 1px #607e40}.week{margin:10px 0 18px}.month{margin:22px 0;color:var(--gray);font-size:12px}.month button{padding:4px 0;aspect-ratio:1;position:relative;border-radius:10px;color:white;background:#22282d}.month span{display:block;font-size:10px}.month .good{background:#10775d}.month .mid{background:#925810}.month .bad{background:#893945}.ice,.month .ice{background:#154f83;color:#c1eaff}.month .pick{outline:2px solid var(--lime)}button:disabled{opacity:.32;cursor:default}.off{opacity:.52}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tiles div{padding:16px;background:color-mix(in srgb,currentColor 9%,#0e1215);border-radius:16px;font-size:23px;font-weight:800}.tiles span{display:block;color:#c3cbd1;font-size:12px;font-weight:500;margin-top:6px}select{width:100%;padding:12px;border-radius:12px;background:#191d20;border:1px solid #363c40;font:inherit}.wrap{flex-wrap:wrap}.row span{overflow-wrap:anywhere}.tiny{font-size:12px;padding:9px}.month button:focus-visible{outline:2px solid white}article svg{width:100%}.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px}.month button:disabled{background:none}#modal{max-height:95vh}
+[hidden]{display:none!important}
+.rewardRow{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:-5px 0 22px}
+.gold{background:#372e1d;color:#ffdb89;border:1px solid #665030}
+#prize{text-align:center;background:radial-gradient(ellipse at 50% 35%,#523910,#201e1a 48%,#141618);border:1px solid #986f31;padding:30px 20px;overflow-x:hidden}
+#prize small,#prizeHint{overflow-wrap:anywhere}#prize small{margin:0;color:#ffd478}
+#gift{font-size:76px;display:block;margin:22px auto;filter:drop-shadow(0 0 18px #ffc54e70)}
+#prize h2{font-size:28px;position:relative;z-index:2}
+#prize.won h2{color:#ffe599;font-size:clamp(26px,6vw,38px);text-shadow:0 0 22px #ffa71255}
+#holdPrize{width:100%;position:relative;overflow:hidden;background:#ffdb86;color:#2d2007;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:18px}
+#holdPrize span{position:relative}
+#holdPrize:before{content:'';position:absolute;inset:0;background:#bafa64;transform:scaleX(0);transform-origin:left}
+#holdPrize.pressing:before{transition:transform 3s linear;transform:scaleX(1)}
+#dismissPrize{margin-top:12px;position:relative;z-index:3}
+@media(prefers-reduced-motion:no-preference){.won #gift,.won h2{animation:pop .7s both}.charging #gift{animation:shake .2s infinite alternate}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.16)}100%{transform:scale(1)}}
+@keyframes shake{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 </style>
 <header><strong><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.7" stroke-linecap="round"><path d="M21 11A9 9 0 1 1 14 3M8 11l4 4L22 4"/></svg>HABIT<em>BRO</em></strong><button id="sound" aria-label="Sonido"></button></header>
 <small id="dateLabel"></small><h1 id="heading"></h1>
@@ -21,6 +37,16 @@ nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:gr
 <form id="add"><input required maxlength="65" id="habit" aria-label="Nombre del hábito" placeholder="Nombre del hábito"><button class="primary">＋ Agregar</button></form><p>Repetir cada semana</p><div id="newWeek" class="week"></div></section>
 <main></main><footer>Tu progreso se guarda en este navegador.</footer>
 <dialog id="modal"><form id="change" style="display:block"><h2>Editar hábito</h2><input aria-label="Nuevo nombre" id="rename" required maxlength="65"><p>Días programados · Se aplican también al historial. Los registros se conservan.</p><div class="week" id="editWeek"></div><div class="row wrap"><button type="button" id="removeBtn" style="color:#ffa39c">Eliminar</button><button type="button" onclick="modal.close()">Cancelar</button><button class="primary">Guardar</button></div></form></dialog>
+<dialog id="rewardBox" aria-labelledby="rewardTitle"><form id="rewardForm" style="display:block">
+<h2 id="rewardTitle">Agregar recompensa</h2><p id="rewardHabit"></p>
+<label for="catalog">Recompensas guardadas</label><select id="catalog" style="margin:8px 0 18px"></select>
+<label for="rewardText">Escribí o editá tu recompensa</label>
+<input id="rewardText" placeholder="Ej. Ver un capítulo de mi serie" required maxlength="120">
+<div class="row wrap"><button type="button" id="unlinkReward">Quitar</button><button type="button" onclick="rewardBox.close()">Cancelar</button><button class="primary">Guardar</button></div>
+</form></dialog>
+<dialog id="prize" aria-labelledby="prizeTitle"><small id="prizeIntro"></small><div id="gift" aria-hidden="true">🎁</div><h2 id="prizeTitle" aria-live="polite"></h2>
+<p id="prizeHint"></p><button id="holdPrize"><span>Reclamar recompensa</span></button>
+<button id="dismissPrize" onclick="prize.close()">Más tarde</button></dialog>
 <script>
 const main=document.querySelector('main'),colors=['#c5fa70','#89d9ff','#d4afff','#ffbf84','#80eed8'],key='habitbro.v1'
 let list=[],muted=false,chart=false,editing,ctx,period=7
@@ -30,10 +56,10 @@ function save(){render();persist()}
 function day(){let d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
 function label(n,long=false){return new Date(n*86400000).toLocaleDateString('es-HN',{day:'numeric',month:long?'long':'short',weekday:long?'long':undefined,timeZone:'UTC'})}
 const escapeName=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-function celebrate(){
+function celebrate(layer=document.body){
 if(!muted)try{ctx??=new AudioContext();ctx.resume();let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.setValueAtTime(460,t);o.frequency.exponentialRampToValueAtTime(1080,t+.12);g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.34);o.connect(g).connect(ctx.destination);o.start();o.stop(t+.35)}catch{}
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
-for(let i=0;i<80;i++){let p=document.createElement('i');p.style.cssText='left:'+Math.random()*100+'%;top:-15px;background:'+colors[i%5];document.body.append(p);p.animate([{transform:'translateY(0)'},{transform:'translate('+(Math.random()*240-120)+'px,110vh) rotate(750deg)'}],{duration:1100+Math.random()*1000,delay:Math.random()*350}).onfinish=()=>p.remove()}}
+for(let i=0;i<80;i++){let p=document.createElement('i');p.style.cssText='left:'+Math.random()*100+'%;top:-15px;background:'+colors[i%5];layer.append(p);p.style.pointerEvents="none";p.animate([{transform:'translateY(0)'},{transform:'translate('+(Math.random()*240-120)+'px,110vh) rotate(750deg)'}],{duration:1100+Math.random()*1000,delay:Math.random()*350}).onfinish=()=>p.remove()}}
 function create(name){name=name.trim();if(!valid(name))return;list.unshift({name,start:day(),week:[...draft],ice:[],days:[],color:colors[list.length%5]});habit.value='';draft=[...all];save()}
 function valid(name,index=-1){if(!name||list.some((h,i)=>i!==index&&h.name.toLowerCase()===name.toLowerCase())){alert('Escribí un nombre único.');return false}return true}
 add.onsubmit=e=>{e.preventDefault();create(habit.value)}
@@ -64,8 +90,80 @@ function toggle(i,d){
  h.start=Math.min(h.start,d)
  closeDays(h,day())
  let on=!done(h,d);h.days=on?[...h.days,d]:h.days.filter(x=>x!==d)
- save();if(on)celebrate()
+ save();if(on){
+ celebrate()
+ if(d===day()&&h.reward&&!h.claims?.[d]){
+ const ready=Date.now()+(matchMedia('(prefers-reduced-motion: reduce)').matches?400:2400)
+ pending.push({h,d,ready});setTimeout(nextPrize,ready-Date.now()+10)
+ }
+ }
 }
+const libraryKey='habitbro.rewards.v1',pending=[]
+let target,claimDay,holdTimer,holdSource
+function rewards(){try{return JSON.parse(localStorage.getItem(libraryKey)||'[]')}catch{return []}}
+function configure(i){
+ target=list[i];rewardHabit.textContent=target.name
+ rewardTitle.textContent=target.reward?'Editar recompensa':'Agregar recompensa'
+ catalog.replaceChildren(new Option('Nueva recompensa',''),...rewards().map(v=>new Option(v,v)))
+ catalog.value=target.reward||'';rewardText.value=target.reward||''
+ unlinkReward.hidden=!target.reward;rewardBox.showModal()
+}
+catalog.onchange=()=>{rewardText.value=catalog.value}
+rewardForm.onsubmit=e=>{
+ e.preventDefault();let value=rewardText.value.trim()
+ if(!value)return rewardText.focus()
+ let items=rewards(),existing=items.find(v=>v.toLowerCase()===value.toLowerCase())
+ try{if(!existing)localStorage.setItem(libraryKey,JSON.stringify([value,...items]))}catch{return alert('No se pudo guardar la recompensa.')}
+ target.reward=existing||value;rewardBox.close();save()
+}
+unlinkReward.onclick=()=>{delete target.reward;rewardBox.close();save()}
+function nextPrize(){
+ if(document.querySelector('dialog[open]'))return
+ while(pending.length&&pending[0].ready<=Date.now()){
+ let {h,d}=pending.shift()
+ if(list.includes(h)&&h.reward&&done(h,d)&&!h.claims?.[d]&&day()===d){showPrize(h,d);break}
+ }
+}
+function showPrize(h,d){
+ if(!done(h,d)||!list.includes(h))return
+ target=h;claimDay=d;stopHold()
+ prize.className='';prizeIntro.textContent=h.name;gift.textContent='🎁'
+ prizeTitle.textContent='¡Hábito completado!'
+ prizeHint.textContent='Mantené presionado durante 3 segundos para abrir tu premio.'
+ holdPrize.hidden=false;dismissPrize.textContent='Más tarde'
+ prize.showModal()
+ if(h.claims?.[d])reveal(false)
+}
+function reveal(fresh){
+ prize.className='won';gift.textContent='🏆';prizeIntro.textContent='¡GRAN PREMIO!'
+ prizeTitle.textContent=target.claims[claimDay];prizeHint.textContent='¡Lo lograste! · '+target.name
+ holdPrize.hidden=true;dismissPrize.textContent='¡Genial!';dismissPrize.focus()
+ if(fresh)celebrate(prize)
+}
+function stopHold(){
+ clearTimeout(holdTimer);holdSource=null
+ holdPrize.classList.remove('pressing');prize.classList.remove('charging')
+}
+function startHold(source){
+ if(holdSource!==null||holdPrize.hidden||!prize.open)return
+ holdSource=source;holdPrize.classList.add('pressing');prize.classList.add('charging')
+ holdTimer=setTimeout(()=>{
+ stopHold()
+ if(!prize.open||document.hidden||!list.includes(target)||!done(target,claimDay)||!target.reward)return
+ target.claims??={}
+ if(target.claims[claimDay])return reveal(false)
+ target.claims[claimDay]=target.reward;save();reveal(true)
+ },3000)
+}
+holdPrize.onpointerdown=e=>{if(e.isPrimary&&e.button===0){holdPrize.setPointerCapture(e.pointerId);startHold(e.pointerId)}}
+holdPrize.onpointerup=holdPrize.onpointercancel=holdPrize.onlostpointercapture=e=>{if(e.pointerId===holdSource)stopHold()}
+holdPrize.oncontextmenu=e=>e.preventDefault()
+holdPrize.onkeydown=e=>{if([' ','Enter'].includes(e.key)){e.preventDefault();if(!e.repeat)startHold('keyboard')}}
+holdPrize.onkeyup=e=>{if(holdSource==='keyboard'&&[' ','Enter'].includes(e.key))stopHold()}
+holdPrize.onblur=stopHold
+window.addEventListener('blur',stopHold)
+document.addEventListener('visibilitychange',stopHold)
+for(let box of [modal,rewardBox,prize])box.addEventListener('close',()=>{stopHold();nextPrize()})
 const monday=d=>d-wd(d)
 function closeDays(h,t){
  if(h.nextDay===undefined){
@@ -125,6 +223,8 @@ function render(){
  <p>${h.week.length===7?'Todos los días':names.filter((_,j)=>h.week.includes(j)).join(' · ')}</p>
  <div class="row sub"><span>Racha · <b>${n} ${n===1?'día':'días'}</b></span><span>Total · <b>${h.days.length} días</b></span></div>
  <button class="today ${active?'on':''}" aria-pressed="${active}" onclick="toggle(${i},${t})">${active?'✓ Completado · Desmarcar':planned(h,t)?'○　Marcar hoy':'Descanso · Registrar extra'}</button>
+ <div class="rewardRow"><button class="tiny gold" onclick="configure(${i})">🎁 ${h.reward?'Editar recompensa':'Agregar recompensa'}</button>
+ ${active&&(h.reward||h.claims?.[t])?`<button class="tiny" onclick="showPrize(list[${i}],${t})">${h.claims?.[t]?'Ver premio':'Reclamar recompensa'}</button>`:''}</div>
  <div class="row sub">Últimos 30 días <b>${m.yes} / ${m.num} previstos</b></div>
  <div class="grid">${dates.map(d=>`<button title="${label(d)}" aria-label="${label(d)} ${cold(h,d)?'congelado':''}" aria-pressed="${done(h,d)}" class="${done(h,d)?'on':cold(h,d)?'ice':due(h,d)?'':'off'}" onclick="toggle(${i},${d})">${date(d).getUTCDate()}</button>`).join('')}</div>
  <div class="row sub">${label(t-29)}<span>Tocá para ajustar</span>Hoy</div>
@@ -168,6 +268,6 @@ function graphs(group,t){
 function refresh(){if(day()!==today){let follow=selected===today;read();if(follow)selected=day();render()}}
 function schedule(){let now=new Date(),end=new Date(now);end.setHours(24,0,0,0);setTimeout(()=>{refresh();schedule()},end-now+50)}
 read();render();schedule()
-onstorage=e=>{if(e.key===key||e.key===null){modal.close();read();render()}}
+onstorage=e=>{if(e.key===key||e.key===null){modal.close();rewardBox.close();prize.close();read();render()}}
 setInterval(refresh,15000);document.onvisibilitychange=refresh;window.addEventListener('pageshow',refresh)
 </script></html>
