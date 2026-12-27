@@ -1,1 +1,1 @@
-{"functions":{"api/telegram.mjs":{"experimentalTriggers":[{"type":"queue/v2beta","topic":"habitbro-reminders"}]}}}
+{"functions":{"api/dispatch.mjs":{"experimentalTriggers":[{"type":"queue/v2beta","topic":"habitbro-reminders"}]}}}
