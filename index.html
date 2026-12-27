@@ -37,13 +37,18 @@ nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:gr
 @media(prefers-reduced-motion:no-preference){#victory:not([hidden]){animation:arrival .48s ease-out}.complete .ring{animation:shine .85s ease-out}}
 @keyframes arrival{from{opacity:0;transform:translate(-50%,-40px) scale(.8)}70%{transform:translate(-50%,4px) scale(1.04)}}
 @keyframes shine{50%{transform:scale(1.14);box-shadow:0 0 38px #bcff6599}}
+#cloudOpen{margin-left:auto;font-size:12px;padding:10px;color:var(--lime);max-width:46%}
+#cloudBox p{line-height:1.55}#cloudBox form{display:block;border-top:1px solid #384044;margin-top:18px;padding-top:16px}
+#codeView{display:block;color:#ffda91;overflow-wrap:anywhere;user-select:all;font:16px monospace;margin:14px 0}
+#linkMessage{color:#ffda91}#cloudBox h2{font-size:20px}
+@media(max-width:420px){header strong{font-size:17px}header strong svg{width:28px;height:28px;margin-right:5px}#cloudOpen{font-size:11px;padding:9px 6px}}
 </style>
-<header><strong><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.7" stroke-linecap="round"><path d="M21 11A9 9 0 1 1 14 3M8 11l4 4L22 4"/></svg>HABIT<em>BRO</em></strong><button id="sound" aria-label="Sonido"></button></header>
+<header><strong><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.7" stroke-linecap="round"><path d="M21 11A9 9 0 1 1 14 3M8 11l4 4L22 4"/></svg>HABIT<em>BRO</em></strong><button id="cloudOpen" aria-label="Sincronizar dispositivos">☁ <span id="cloudStatus">Vincular</span></button><button id="sound" aria-label="Sonido"></button></header>
 <small id="dateLabel"></small><h1 id="heading"></h1>
 <nav><button id="home">Hábitos</button><button id="cal">Calendario</button><button id="stats">Estadísticas</button></nav>
 <section id="entry"><article class="row" id="progress"></article>
 <form id="add"><input required maxlength="65" id="habit" aria-label="Nombre del hábito" placeholder="Nombre del hábito"><button class="primary">＋ Agregar</button></form><p>Repetir cada semana</p><div id="newWeek" class="week"></div></section>
-<aside id="victory" role="status" aria-live="polite" hidden></aside><main></main><footer>Tu progreso se guarda en este navegador.</footer>
+<aside id="victory" role="status" aria-live="polite" hidden></aside><main></main><footer>Usá el botón ☁ para sincronizar tus dispositivos.</footer>
 <dialog id="modal"><form id="change" style="display:block"><h2>Editar hábito</h2><input aria-label="Nuevo nombre" id="rename" required maxlength="65"><p>Días programados · Se aplican también al historial. Los registros se conservan.</p><div class="week" id="editWeek"></div><div class="row wrap"><button type="button" id="removeBtn" style="color:#ffa39c">Eliminar</button><button type="button" onclick="modal.close()">Cancelar</button><button class="primary">Guardar</button></div></form></dialog>
 <dialog id="rewardBox" aria-labelledby="rewardTitle"><form id="rewardForm" style="display:block">
 <h2 id="rewardTitle">Agregar recompensa</h2><p id="rewardHabit"></p>
@@ -55,11 +60,22 @@ nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:gr
 <dialog id="prize" aria-labelledby="prizeTitle"><small id="prizeIntro"></small><div id="gift" aria-hidden="true">🎁</div><h2 id="prizeTitle" aria-live="polite"></h2>
 <p id="prizeHint"></p><button id="holdPrize"><span>Reclamar recompensa</span></button>
 <button id="dismissPrize" onclick="prize.close()">Más tarde</button></dialog>
+<dialog id="cloudBox" aria-labelledby="cloudTitle">
+<div class="row"><h2 id="cloudTitle">Mis dispositivos</h2><button aria-label="Cerrar" onclick="cloudBox.close()">×</button></div>
+<p id="cloudDetail">Vincular dispositivo</p>
+<section id="cloudNew"><p>Si ya usás HabitBro, ingresá el código de tu otro dispositivo. Si es tu primera vez, creá tu perfil.</p><button id="createCloud" class="primary">Crear perfil privado</button></section>
+<section id="cloudConnected">
+<p>Guardá tu código en un lugar seguro. Quien lo tenga puede ver y modificar tu perfil. Lo vas a necesitar si borrás los datos del navegador.</p>
+<div class="row wrap"><button id="showCode" class="primary">Ver mi código</button><button id="retryCloud">Sincronizar</button></div>
+<div id="codePanel" hidden><code id="codeView"></code><button id="copyCode">Copiar código</button></div>
+</section>
+<form id="linkForm"><label for="codeInput">Usar un código de otro dispositivo</label><input type="password" id="codeInput" required autocomplete="off" maxlength="60" placeholder="Pegá tu código privado"><button id="linkButton" class="primary">Vincular dispositivo</button></form>
+<p id="linkMessage" role="status"></p></dialog>
 <script>
 const main=document.querySelector('main'),colors=['#c5fa70','#89d9ff','#d4afff','#ffbf84','#80eed8'],key='habitbro.v1'
 let list=[],muted=false,chart=false,editing,ctx,period=7
 function read(){try{list=JSON.parse(localStorage.getItem(key)||'[]');muted=localStorage.silent==='yes'}catch{alert('No se pudo leer el almacenamiento local.')}}
-function persist(){try{localStorage.setItem(key,JSON.stringify(list))}catch{alert('Sin espacio para guardar. Los cambios podrían perderse.')}}
+function persist(){try{for(const h of list)h.id??=randomID();localStorage.setItem(key,JSON.stringify(list));if(!writing){if(!profile&&list.length)startProfile();else queueCloud()}}catch{alert('Sin espacio para guardar. Los cambios podrían perderse.')}}
 function save(){render();persist()}
 function day(){let d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
 function label(n,long=false){return new Date(n*86400000).toLocaleDateString('es-HN',{day:'numeric',month:long?'long':'short',weekday:long?'long':undefined,timeZone:'UTC'})}
@@ -306,9 +322,158 @@ function graphs(group,t){
  <p>${points.length?'Cada punto representa un día programado.':'Sin días programados en este período.'} Los descansos y extras quedan fuera del cálculo. Las faltas congeladas siguen contando como faltas.</p></article>
  <article><h2>Por hábito</h2>${group.map(h=>{let m=summary([h],dates);return `<div style="--a:${h.color}"><div class="row sub"><span>${escapeName(h.name)}</span><b style="white-space:nowrap">${m.yes}/${m.num} · ${m.str}</b></div><div class="bar"><div style="width:${m.pct||0}%"></div></div></div>`}).join('')||'<p>Agregá tu primer hábito.</p>'}</article>`
 }
+const profileKey='habitbro.sync.v1'
+let profile=null,busy=false,timer,writing=false,revision=0
+const serial=JSON.stringify,copyData=obj=>JSON.parse(serial(obj)),equal=(a,b)=>serial(a)===serial(b)
+function randomID(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),v=>v.toString(16).padStart(2,'0')).join('')}
+function snapshot(){
+ for(const h of list)h.id??=randomID()
+ return copyData({items:list,rewards:rewards()})
+}
+function validate(data){
+ if(!Array.isArray(data.items)||!Array.isArray(data.rewards)||!data.rewards.every(v=>typeof v==='string'))throw Error('Perfil inválido')
+ for(const h of data.items){
+ if(!/^[a-f0-9]{32}$/.test(h.id)||typeof h.name!=='string'||!colors.includes(h.color)||![h.days,h.ice,h.week].every(a=>Array.isArray(a)&&a.every(Number.isSafeInteger))||!h.week.length||h.week.some(n=>n<0||n>6)||![h.start,h.nextDay].every(d=>Number.isSafeInteger(d)&&Math.abs(d-day())<36525))throw Error('Perfil inválido')
+ }
+ return data
+}
+function mergeData(base,local,remote){
+ const byId=a=>new Map(a.items.map(h=>[h.id,h]))
+ const b=byId(base),l=byId(local),r=byId(remote),items=[]
+ for(const id of new Set([...r.keys(),...l.keys()])){
+ const old=b.get(id),mine=l.get(id),theirs=r.get(id)
+ if(!mine||!theirs){if(!old)items.push(mine||theirs);continue}
+ const h={...theirs}
+ for(const k of ['name','reward','week','color'])if(!equal(mine[k],old?.[k]))h[k]=mine[k]
+ h.start=Math.min(mine.start,theirs.start);h.nextDay=Math.max(mine.nextDay,theirs.nextDay)
+ const days=new Set(theirs.days),prior=new Set(old?.days||[]),mineDays=new Set(mine.days)
+ for(const d of prior)if(!mineDays.has(d))days.delete(d)
+ for(const d of mineDays)if(!prior.has(d))days.add(d)
+ h.days=[...days]
+ const weeks=new Set()
+ h.ice=[...new Set([...theirs.ice,...mine.ice])].sort((a,b)=>a-b).filter(d=>{if(weeks.has(monday(d)))return false;weeks.add(monday(d));return true})
+ if(mine.claims||theirs.claims)h.claims={...mine.claims,...theirs.claims}
+ items.push(h)
+ }
+ return {items,rewards:[...new Set([...remote.rewards,...local.rewards])]}
+}
+function statusCloud(msg){cloudStatus.textContent=msg;cloudDetail.textContent=msg}
+function storeProfile(){localStorage.setItem(profileKey,serial(profile))}
+function queueCloud(){
+ if(writing||!profile)return
+ revision++;statusCloud('Cambios pendientes');clearTimeout(timer);timer=setTimeout(syncNow,450)
+}
+async function requestProfile(code,body){
+ const headers={'X-Habit-Key':code}
+ if(body)headers['Content-Type']='application/json'
+ const res=await fetch('/api/sync',{method:body?'PUT':'GET',headers,body:body?serial(body):undefined,cache:'no-store',signal:AbortSignal.timeout(16000)})
+ if(!res.ok)throw Error(String(res.status))
+ const answer=await res.json()
+ if(!answer.version)throw Error('Versión inválida')
+ return answer
+}
+function installData(data){
+ validate(data)
+ writing=true
+ try{
+ localStorage.setItem(libraryKey,serial(data.rewards))
+ localStorage.setItem(key,serial(data.items))
+ list=data.items;render()
+ }finally{writing=false}
+}
+function editingData(){return modal.open||rewardBox.open||prize.open||pending.length>0}
+async function syncNow(){
+ if(!profile||busy)return
+ if(editingData()){clearTimeout(timer);timer=setTimeout(syncNow,1800);return}
+ busy=true
+ const p=profile,at=revision
+ try{
+ const current=snapshot()
+ let data=current,version=p.version
+ if(version){
+ const server=await requestProfile(p.code)
+ if(profile!==p)return
+ if(server.version!==version){
+ data=mergeData(p.base,current,validate(server.data));version=server.version
+ }
+ if(!equal(data,server.data)){
+ if(revision!==at||editingData()){queueCloud();return}
+ version=(await requestProfile(p.code,{data,version})).version
+ }
+ }else{
+ version=(await requestProfile(p.code,{data,version:null})).version
+ }
+ if(profile!==p)return
+ if(revision!==at||editingData()){
+ if(!p.version){p.version=version;p.base=current;storeProfile()}
+ queueCloud();return
+ }
+ if(!equal(current,data))installData(copyData(data))
+ p.version=version;p.base=data;if(!equal(current,data)||localStorage.getItem(profileKey)!==serial(p))storeProfile()
+ if(!equal(snapshot(),data)){queueCloud();return}
+ statusCloud('Sincronizado ✓')
+ }catch(e){
+ if(e.message==='409'&&p.version){queueCloud();return}
+ if(e.message==='409'&&!p.version){
+ try{const check=await requestProfile(p.code);if(equal(check.data,snapshot())){p.base=check.data;p.version=check.version;storeProfile();statusCloud('Sincronizado ✓');return}}catch{}
+ }
+ statusCloud('Pendiente · Reintentar')
+ }finally{busy=false;if(at!==revision&&profile===p)queueCloud()}
+}
+function startProfile(){
+ if(profile)return
+ const data=snapshot()
+ profile={code:randomID(),version:null,base:data}
+ try{localStorage.setItem(key,serial(data.items));storeProfile()}catch{profile=null;statusCloud('Sin espacio local');return}
+ statusCloud('Conectando…');syncNow()
+}
+function cloudPanel(){
+ cloudConnected.hidden=!profile;cloudNew.hidden=!!profile
+ codePanel.hidden=true;codeView.textContent='';codeInput.value='';linkMessage.textContent=''
+ if(!cloudBox.open)cloudBox.showModal()
+}
+cloudOpen.onclick=cloudPanel
+createCloud.onclick=()=>{startProfile();cloudPanel()}
+retryCloud.onclick=()=>{if(!busy){statusCloud('Sincronizando…');syncNow()}}
+showCode.onclick=()=>{
+ codePanel.hidden=!codePanel.hidden
+ codeView.textContent=codePanel.hidden?'':profile.code.match(/.{4}/g).join('-')
+}
+copyCode.onclick=async()=>{try{await navigator.clipboard.writeText(codeView.textContent);linkMessage.textContent='Código copiado.'}catch{linkMessage.textContent='Seleccioná el código para copiarlo.'}}
+cloudBox.onclose=()=>{codeView.textContent='';codeInput.value=''}
+linkForm.onsubmit=async e=>{
+ e.preventDefault()
+ if(busy)return
+ const code=codeInput.value.toLowerCase().replace(/[-\s]/g,'')
+ if(!/^[0-9a-f]{32}$/.test(code)){linkMessage.textContent='Revisá los 32 caracteres del código.';return}
+ if(code===profile?.code){linkMessage.textContent='Este perfil ya está vinculado.';return}
+ if(profile&&(!profile.version||!equal(snapshot(),profile.base))){linkMessage.textContent='Sincronizá tus cambios antes de continuar.';return}
+ busy=true;linkButton.disabled=true;linkMessage.textContent='Buscando perfil…'
+ const before=serial(snapshot())
+ try{
+ const answer=await requestProfile(code),data=validate(answer.data)
+ if(!cloudBox.open||before!==serial(snapshot()))return
+ if((list.length||rewards().length)&&!confirm('Se mostrará el perfil vinculado en este navegador. Guardá el código del perfil actual para volver a él. Los perfiles no se mezclan. ¿Continuar?')){linkMessage.textContent='Vinculación cancelada.';return}
+ if(profile)localStorage.setItem('habitbro.previous',serial(profile))
+ profile={code,version:answer.version,base:copyData(data)}
+ installData(data);storeProfile();cloudBox.close();statusCloud('Sincronizado ✓');queueCloud()
+ }catch(err){linkMessage.textContent=err.message==='404'?'Código no encontrado. Revisalo e intentá de nuevo.':'No se pudo vincular. Revisá tu conexión.'}
+ finally{busy=false;linkButton.disabled=false}
+}
+function bootCloud(){
+ try{profile=JSON.parse(localStorage.getItem(profileKey)||'null')
+ if(profile){statusCloud('Conectando…');syncNow()}
+ else if(list.length)startProfile()
+ else statusCloud('Vincular dispositivo')
+ }catch{statusCloud('Solo en este navegador')}
+}
+
 function refresh(){if(day()!==today){let follow=selected===today;read();if(follow)selected=day();render()}}
 function schedule(){let now=new Date(),end=new Date(now);end.setHours(24,0,0,0);setTimeout(()=>{refresh();schedule()},end-now+50)}
-read();render();schedule()
-onstorage=e=>{if(e.key===key||e.key===null){modal.close();rewardBox.close();prize.close();read();render()}}
-setInterval(refresh,15000);document.onvisibilitychange=refresh;window.addEventListener('pageshow',refresh)
+read();writing=true;render();writing=false;schedule();bootCloud()
+window.addEventListener('online',syncNow)
+window.addEventListener('focus',()=>{if(!document.hidden)syncNow()})
+setInterval(()=>{if(!document.hidden)syncNow()},45000)
+onstorage=e=>{if(e.key===profileKey){profile=JSON.parse(e.newValue||"null");return}if(e.key===key||e.key===null){revision++;modal.close();rewardBox.close();prize.close();read();render()}}
+setInterval(refresh,15000);document.onvisibilitychange=()=>{refresh();if(!document.hidden)syncNow()};window.addEventListener('pageshow',refresh)
 </script></html>
