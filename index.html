@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="es-HN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b0e10"><title>HabitBro · Hábitos diarios</title>
+<style>
+*{box-sizing:border-box}body{--lime:#c5fa70;--gray:#abb5bc;--a:var(--lime);background:#0b0e10;color:#f7fafb;font:15px system-ui;margin:0 auto;padding:24px 16px 50px;max-width:744px;color-scheme:dark}
+header,.row,nav,form{display:flex;align-items:center;gap:9px;justify-content:space-between}
+strong{font:italic 1000 23px Arial;letter-spacing:-1px}em,small{color:var(--lime)}svg{vertical-align:middle}strong svg{background:var(--lime);padding:6px;border-radius:10px;transform:skew(-7deg);margin-right:9px}
+button,input{font:inherit;border:0;border-radius:12px;background:#242a2e;color:inherit;padding:12px;min-width:0;font-weight:650}button{cursor:pointer;touch-action:manipulation}button:hover{filter:brightness(1.2)}button:active{transform:scale(.95)}input{flex:1;background:#111618;border:1px solid #384044;font-size:16px}small{display:block;text-transform:uppercase;letter-spacing:1.6px;font-weight:800;font-size:11px;margin-top:30px}h1{font-size:clamp(32px,6vw,43px);letter-spacing:-1.8px;margin:4px 0 18px}
+nav,article,dialog{background:#191d20;border-radius:20px;border:1px solid #282e32;padding:19px;margin:16px 0}nav{padding:4px;border-radius:15px}nav button{flex:1;color:var(--gray);background:none;font-size:14px}nav button[aria-pressed=true]{background:#31392c;color:var(--lime);box-shadow:inset 0 0 0 1px #515e42}
+.primary,.on{background:var(--a);color:#101411}h2{font-size:21px;letter-spacing:-.6px;margin:0;overflow-wrap:anywhere}p,footer,.sub{color:var(--gray);font-size:13px}footer,text{text-align:center}.sub{margin:12px 0}b{color:var(--a)}.ring{background:conic-gradient(var(--lime) var(--p),#30373a 0);padding:6px;border-radius:100%}.ring span{background:#191d20;width:62px;height:62px;display:grid;place-items:center;border-radius:50%;font-weight:800}
+.today{display:block;margin:20px auto;width:min(100%,310px);border-radius:16px;padding:16px;border:1px solid var(--a);color:var(--a);background:color-mix(in srgb,var(--a) 7%,#191d20);font-size:17px}
+.today.on{background:var(--a);color:#101411}.grid{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}.grid button{padding:0;height:36px;border-radius:7px;font-size:12px}.grid button:last-child{outline:2px solid var(--a);outline-offset:1px}
+.bar{height:10px;background:#313739;border-radius:8px;overflow:hidden}.bar div{height:100%;background:var(--a)}.plot{display:flex;height:150px;gap:4px;align-items:end;background:repeating-linear-gradient(#303539 0 1px,transparent 1px 25%)}.plot div{flex:1;background:var(--lime);border-radius:5px 5px 0 0;min-height:2px;text-align:center;color:#111;font-weight:bold}
+dialog{margin:auto;width:min(92%,450px);color:white}dialog::backdrop{background:#000b}dialog input{width:100%;margin:18px 0}.edit{padding:6px 12px;color:var(--gray)}.ideas{display:flex;gap:8px;flex-wrap:wrap}.ideas button{font-size:13px}i{position:fixed;pointer-events:none;width:7px;height:13px;z-index:5}summary{cursor:pointer}article p{line-height:1.6}
+@media(max-width:480px){article{padding:14px}.grid{gap:4px}.grid button{height:32px}nav button{padding:12px 4px}body{padding:18px 12px}}
+</style>
+<header><strong><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.7" stroke-linecap="round"><path d="M21 11A9 9 0 1 1 14 3M8 11l4 4L22 4"/></svg>HABIT<em>BRO</em></strong><button id="sound" aria-label="Sonido"></button></header>
+<small id="dateLabel"></small><h1 id="heading"></h1>
+<nav><button id="home">▦　Hábitos</button><button id="stats">▥　Estadísticas</button></nav>
+<section id="entry"><article class="row" id="progress"></article>
+<form id="add"><input required maxlength="65" id="habit" aria-label="Nombre del hábito" placeholder="Nombre del hábito"><button class="primary">＋ Agregar</button></form></section>
+<main></main><footer>Tu progreso se guarda en este navegador.</footer>
+<dialog id="modal"><form id="change" style="display:block"><h2>Editar hábito</h2><input aria-label="Nuevo nombre" id="rename" required maxlength="65"><div class="row"><button type="button" id="removeBtn" style="color:#ffa39c">Eliminar</button><button type="button" onclick="modal.close()">Cancelar</button><button class="primary">Guardar</button></div></form></dialog>
+<script>
+const main=document.querySelector('main'),colors=['#c5fa70','#89d9ff','#d4afff','#ffbf84','#80eed8'],key='habitbro.v1'
+let list=[],muted=false,chart=false,editing,ctx,period=7
+function read(){try{list=JSON.parse(localStorage.getItem(key)||'[]');muted=localStorage.silent==='yes'}catch{alert('No se pudo leer el almacenamiento local.')}}
+function save(){try{localStorage.setItem(key,JSON.stringify(list))}catch{alert('Sin espacio para guardar. Los cambios podrían perderse.')}render()}
+function day(){let d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
+function label(n,long=false){return new Date(n*86400000).toLocaleDateString('es-HN',{day:'numeric',month:long?'long':'short',weekday:long?'long':undefined,timeZone:'UTC'})}
+const escapeName=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function streak(days,t){let set=new Set(days),n=set.has(t)?t:t-1,start=n;while(set.has(n))n--;return start-n}
+function toggle(i,d){let h=list[i],on=!h.days.includes(d);h.days=on?[...h.days,d]:h.days.filter(x=>x!==d);save();if(on)celebrate()}
+function celebrate(){
+if(!muted)try{ctx??=new AudioContext();ctx.resume();let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.setValueAtTime(460,t);o.frequency.exponentialRampToValueAtTime(1080,t+.12);g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.34);o.connect(g).connect(ctx.destination);o.start();o.stop(t+.35)}catch{}
+if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+for(let i=0;i<80;i++){let p=document.createElement('i');p.style.cssText='left:'+Math.random()*100+'%;top:-15px;background:'+colors[i%5];document.body.append(p);p.animate([{transform:'translateY(0)'},{transform:'translate('+(Math.random()*240-120)+'px,110vh) rotate(750deg)'}],{duration:1100+Math.random()*1000,delay:Math.random()*350}).onfinish=()=>p.remove()}}
+function create(name){name=name.trim();if(!valid(name))return;list.unshift({name,days:[],color:colors[list.length%5]});habit.value='';save()}
+function valid(name,index=-1){if(!name||list.some((h,i)=>i!==index&&h.name.toLowerCase()===name.toLowerCase())){alert('Escribí un nombre único.');return false}return true}
+add.onsubmit=e=>{e.preventDefault();create(habit.value)}
+function edit(i){editing=i;rename.value=list[i].name;modal.showModal()}
+change.onsubmit=e=>{e.preventDefault();let name=rename.value.trim();if(valid(name,editing)){list[editing].name=name;modal.close();save()}}
+removeBtn.onclick=()=>{if(confirm('¿Eliminar este hábito y todo su historial?')){list.splice(editing,1);modal.close();save()}}
+home.onclick=()=>{chart=false;render()};stats.onclick=()=>{chart=true;render()}
+sound.onclick=()=>{muted=!muted;try{localStorage.silent=muted?'yes':'no'}catch{}render()}
+let today
+function render(){
+today=day();let t=today,total=list.length,count=list.filter(h=>h.days.includes(t)).length,pct=total?Math.round(count*100/total):0
+sound.textContent=muted?'🔇':'🔊';sound.setAttribute('aria-pressed',!muted)
+dateLabel.textContent=label(t,true)+' · Hoy';heading.textContent=chart?'Tu progreso':'Tus hábitos'
+home.setAttribute('aria-pressed',!chart);stats.setAttribute('aria-pressed',chart);entry.hidden=chart
+progress.innerHTML='<div><h2>'+count+' de '+total+' completados</h2><div class="sub">'+(!total?'Agregá tu primer hábito para empezar.':count===total?'¡Cumpliste todo por hoy!':'Cada día cuenta.')+'</div></div><div class="ring" style="--p:'+pct+'%"><span>'+pct+'%</span></div>'
+if(chart)return graphs(t)
+main.innerHTML=list.map((h,i)=>{
+let active=h.days.includes(t),n=streak(h.days,t)
+return '<article style="--a:'+h.color+'"><div class="row"><h2>'+escapeName(h.name)+'</h2><button class="edit" aria-label="Editar hábito" onclick="edit('+i+')">•••</button></div><div class="row sub"><span>Racha · <b>'+n+(n===1?' día':' días')+'</b></span><span>Total · <b>'+h.days.length+(h.days.length===1?' día':' días')+'</b></span></div><button class="today '+(active?'on':'')+'" aria-pressed="'+active+'" onclick="toggle('+i+','+t+')">'+(active?'✓ Completado · Desmarcar':'○　Marcar hoy')+'</button><div class="row sub">Últimos 30 días <b>'+h.days.filter(d=>d>t-30&&d<=t).length+' / 30</b></div><div class="grid">'+Array.from({length:30},(_,j)=>{let d=t-29+j,on=h.days.includes(d);return '<button title="'+label(d)+'" aria-label="'+label(d)+'" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="toggle('+i+','+d+')">'+new Date(d*86400000).getUTCDate()+'</button>'}).join('')+'</div><div class="row sub">'+label(t-29)+'<span>Tocá para ajustar</span>Hoy</div></article>'
+}).join('')||'<article><h2>Ideas para empezar</h2><p>Elegí una o escribí tu propia meta.</p><div class="ideas">'+['Entrenar','Leer 20 minutos','Tomar agua','Caminar','Meditar'].map(x=>'<button onclick="create(this.textContent)">'+x+'</button>').join('')+'</div></article>'
+}
+function graphs(t){
+let dates=Array.from({length:period},(_,i)=>t-period+1+i),values=dates.map(d=>list.filter(h=>h.days.includes(d)).length),max=Math.max(1,...values)
+main.innerHTML='<nav>'+[7,30].map(n=>'<button aria-pressed="'+(period===n)+'" onclick="period='+n+';render()">'+n+' días</button>').join('')+'</nav><article><h2>'+values.reduce((a,b)=>a+b,0)+' registros</h2><p>Hábitos completados por día · Máximo diario '+Math.max(...values)+'</p><div class="plot">'+values.map((v,i)=>'<div title="'+label(dates[i])+' · '+v+'" style="height:'+100*v/max+'%">'+(period===7&&v?v:'')+'</div>').join('')+'</div><div class="row sub">'+label(dates[0])+'<span>Hoy</span></div></article><article><h2>Días por hábito</h2>'+(list.map(h=>{let n=dates.filter(d=>h.days.includes(d)).length;return '<div style="--a:'+h.color+'"><div class="row sub"><span style="overflow-wrap:anywhere">'+escapeName(h.name)+'</span><b style="white-space:nowrap">'+n+' / '+period+'</b></div><div class="bar"><div style="width:'+100*n/period+'%"></div></div></div>'}).join('')||'<p>Agregá un hábito para ver tus resultados.</p>')+'</article>'
+}
+read();render();onstorage=()=>{modal.close();read();render()};setInterval(()=>{if(day()!==today)render()},15000);document.onvisibilitychange=()=>{if(!document.hidden&&day()!==today)render()}
+</script></html>
