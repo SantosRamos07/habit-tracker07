@@ -1,5 +1,5 @@
 import {get,put} from '@vercel/blob'
-import {send,handleCallback} from '@vercel/queue'
+import {send} from '@vercel/queue'
 import {createHash,createHmac,randomUUID} from 'node:crypto'
 const token=process.env.TELEGRAM_BOT_TOKEN?.trim()
 const DAY=86400000, zone=21600000
@@ -30,38 +30,13 @@ async function schedule(id,setting,d){
  const tag=id+':'+setting.rev+':'+d+':'+run
  await send('habitbro-reminders',{id,rev:setting.rev,d,run,sig:sign(tag)},{delaySeconds:Math.max(0,Math.ceil((run-now)/1000)),retentionSeconds:86400,idempotencyKey:hash(id+setting.rev+d+':'+Math.floor(run/60000))})
 }
-async function deliver(job){
- if(!token||!job)return
- const {id,rev,d,run,sig}=job
- if(sig!==sign(id+':'+rev+':'+d+':'+run))return
- const path=config(id),old=await read(path),setting=old?.data
- if(!setting?.enabled||setting.rev!==rev)return
- const now=Date.now(),due=at(d,setting.time)
- if(now<due-900)return schedule(id,setting,d)
- const next=Math.max(d+1,localDay(now)+(at(localDay(now),setting.time)<=now?1:0))
- await schedule(id,setting,next)
- if(now-due>1800000||localDay(now)!==d||setting.last===d)return
- const profile=await read('profiles/'+id+'.json')
- if(!profile)return
- const names=pending(profile.data.items,d)
- if(!names.length)return
- const locked=await write(path,{...setting,last:d},old)
- try{
- let text='⏰ HabitBro · '+names.length+' pendiente'+(names.length===1?'':'s')+' para hoy\n\n'
- for(const name of names){if(text.length+name.length>3800){text+='… y más en HabitBro';break}text+='• '+name+'\n'}
- await telegram('sendMessage',{chat_id:setting.chat,text:text+'\n¡Todavía estás a tiempo! 💪',reply_markup:{inline_keyboard:[[{text:'Abrir HabitBro',url:'https://habit-tracker07.vercel.app/'}]]}})
- }catch{
- await write(path,setting,locked);throw Error('Delivery failed')
- }
-}
-export const POST=handleCallback(deliver)
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}})
-export async function PUT(request){
- const code=request.headers.get('x-habit-key')
+async function PUT(request){
+ const code=request.headers['x-habit-key']
  if(!/^[a-f0-9]{32}$/.test(code||''))return reply({error:'Vinculá tu perfil primero.'},401)
  const id=hash(code),path=config(id)
  try{
- const {action,time,stamp}=await request.json()
+ const {action,time,stamp}=request.body||{}
  if(!token)return reply({configured:false})
  const old=await read(path),setting=old?.data
  const status=s=>reply({configured:true,linked:!!s?.chat,enabled:!!s?.enabled,time:s?.time})
@@ -92,4 +67,9 @@ export async function PUT(request){
  catch{await write(path,setting||{enabled:false},record);return reply({error:'No se pudo programar. Intentá de nuevo.'},503)}
  return status(current)
  }catch{return reply({error:'No se pudo conectar. Revisá el bot y volvé a intentar.'},503)}
+}
+export default async function handler(req,res){
+ const response=req.method==='PUT'?await PUT(req):reply({error:'Método no permitido'},405)
+ res.setHeader('Cache-Control','private, no-store')
+ return res.status(response.status).json(await response.json())
 }
