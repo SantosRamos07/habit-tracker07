@@ -1,1 +1,1 @@
-{"private":true,"dependencies":{"@vercel/blob":"latest"}}
+{"private":true,"dependencies":{"@vercel/blob":"latest","@vercel/queue":"0.12.1"}}
