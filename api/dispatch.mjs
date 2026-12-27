@@ -1,7 +1,9 @@
 import {get,put} from '@vercel/blob'
 import {send,handleCallback} from '@vercel/queue'
 import {createHash,createHmac,randomUUID} from 'node:crypto'
-const token=process.env.TELEGRAM_BOT_TOKEN?.trim()
+const raw=process.env.TELEGRAM_BOT_TOKEN?.trim()
+const matches=raw?.match(/\b\d{6,16}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g)
+const token=matches?.length===1?matches[0]:null
 const DAY=86400000, zone=21600000
 const localDay=ms=>Math.floor((ms-zone)/DAY)
 const at=(day,time)=>day*DAY+zone+Number(time.slice(0,2))*3600000+Number(time.slice(3))*60000
@@ -18,7 +20,7 @@ async function write(path,data,old){
 async function telegram(method,body={}){
  const response=await fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)})
  const answer=await response.json()
- if(!answer.ok)throw Error('Telegram unavailable')
+ if(!answer.ok)throw Error('tg'+response.status)
  return answer.result
 }
 function pending(items,d){
@@ -56,3 +58,4 @@ async function deliver(job){
 }
 
 export default {fetch:handleCallback(deliver)}
+

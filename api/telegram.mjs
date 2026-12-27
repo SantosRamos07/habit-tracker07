@@ -1,7 +1,9 @@
 import {get,put} from '@vercel/blob'
 import {send} from '@vercel/queue'
 import {createHash,createHmac,randomUUID} from 'node:crypto'
-const token=process.env.TELEGRAM_BOT_TOKEN?.trim()
+const raw=process.env.TELEGRAM_BOT_TOKEN?.trim()
+const matches=raw?.match(/\b\d{6,16}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g)
+const token=matches?.length===1?matches[0]:null
 const DAY=86400000, zone=21600000
 const localDay=ms=>Math.floor((ms-zone)/DAY)
 const at=(day,time)=>day*DAY+zone+Number(time.slice(0,2))*3600000+Number(time.slice(3))*60000
@@ -18,7 +20,7 @@ async function write(path,data,old){
 async function telegram(method,body={}){
  const response=await fetch('https://api.telegram.org/bot'+token+'/'+method,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(9000)})
  const answer=await response.json()
- if(!answer.ok)throw Error('Telegram unavailable')
+ if(!answer.ok)throw Error('tg'+response.status)
  return answer.result
 }
 function pending(items,d){
@@ -37,7 +39,8 @@ async function PUT(request){
  const id=hash(code),path=config(id)
  try{
  const {action,time,stamp}=request.body||{}
- if(!token)return reply({configured:false})
+ if(!raw)return reply({configured:false})
+ if(!token)return reply({error:'El token de BotFather guardado en Vercel tiene un formato incorrecto. Copiá la clave completa.'},422)
  const old=await read(path),setting=old?.data
  const status=s=>reply({configured:true,linked:!!s?.chat,enabled:!!s?.enabled,time:s?.time})
  if(action==='status')return status(setting)
@@ -48,7 +51,11 @@ async function PUT(request){
  if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||typeof time!=='string')return reply({error:'Elegí una hora válida.'},400)
  if(!await read('profiles/'+id+'.json'))return reply({error:'Sincronizá tu perfil antes de vincular.'},400)
  if(action==='start'){
- const bot=await telegram('getMe'),stamp=Date.now()
+ let bot
+ try{bot=await telegram('getMe')}catch(e){
+ return reply({error:['tg401','tg404'].includes(e.message)?'Telegram rechazó la clave. Revisá el token de BotFather.':e.message==='tg429'?'Telegram pidió esperar antes de reintentar.':'Telegram no respondió a tiempo. Volvé a intentar.'},502)
+ }
+ const stamp=Date.now()
  return reply({url:'https://t.me/'+bot.username+'?start='+sign('pair:'+id+':'+stamp),stamp})
  }
  let chat=setting?.chat
@@ -73,3 +80,4 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  return res.status(response.status).json(await response.json())
 }
+
