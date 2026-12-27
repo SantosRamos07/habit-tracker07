@@ -29,13 +29,21 @@ nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:gr
 @media(prefers-reduced-motion:no-preference){.won #gift,.won h2{animation:pop .7s both}.charging #gift{animation:shake .2s infinite alternate}}
 @keyframes pop{0%{transform:scale(.3);opacity:0}70%{transform:scale(1.16)}100%{transform:scale(1)}}
 @keyframes shake{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+#progress.complete{border-color:#bdf57188;background:linear-gradient(115deg,#253322,#191d20)}
+.complete .ring{box-shadow:0 0 22px #bcff6538}
+.complete p{color:var(--lime);font-weight:700}
+#victory{position:fixed;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(90%,410px);z-index:7;pointer-events:none;text-align:center;background:linear-gradient(125deg,#293820,#182319 68%,#423419);color:#f8ffe8;border:1px solid #c5fa70;border-radius:22px;padding:20px;box-shadow:0 12px 55px #0009}
+#victory b{display:block;font-size:clamp(22px,5vw,29px);margin-bottom:6px;color:#d4ff8c}
+@media(prefers-reduced-motion:no-preference){#victory:not([hidden]){animation:arrival .48s ease-out}.complete .ring{animation:shine .85s ease-out}}
+@keyframes arrival{from{opacity:0;transform:translate(-50%,-40px) scale(.8)}70%{transform:translate(-50%,4px) scale(1.04)}}
+@keyframes shine{50%{transform:scale(1.14);box-shadow:0 0 38px #bcff6599}}
 </style>
 <header><strong><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.7" stroke-linecap="round"><path d="M21 11A9 9 0 1 1 14 3M8 11l4 4L22 4"/></svg>HABIT<em>BRO</em></strong><button id="sound" aria-label="Sonido"></button></header>
 <small id="dateLabel"></small><h1 id="heading"></h1>
 <nav><button id="home">Hábitos</button><button id="cal">Calendario</button><button id="stats">Estadísticas</button></nav>
 <section id="entry"><article class="row" id="progress"></article>
 <form id="add"><input required maxlength="65" id="habit" aria-label="Nombre del hábito" placeholder="Nombre del hábito"><button class="primary">＋ Agregar</button></form><p>Repetir cada semana</p><div id="newWeek" class="week"></div></section>
-<main></main><footer>Tu progreso se guarda en este navegador.</footer>
+<aside id="victory" role="status" aria-live="polite" hidden></aside><main></main><footer>Tu progreso se guarda en este navegador.</footer>
 <dialog id="modal"><form id="change" style="display:block"><h2>Editar hábito</h2><input aria-label="Nuevo nombre" id="rename" required maxlength="65"><p>Días programados · Se aplican también al historial. Los registros se conservan.</p><div class="week" id="editWeek"></div><div class="row wrap"><button type="button" id="removeBtn" style="color:#ffa39c">Eliminar</button><button type="button" onclick="modal.close()">Cancelar</button><button class="primary">Guardar</button></div></form></dialog>
 <dialog id="rewardBox" aria-labelledby="rewardTitle"><form id="rewardForm" style="display:block">
 <h2 id="rewardTitle">Agregar recompensa</h2><p id="rewardHabit"></p>
@@ -56,8 +64,8 @@ function save(){render();persist()}
 function day(){let d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
 function label(n,long=false){return new Date(n*86400000).toLocaleDateString('es-HN',{day:'numeric',month:long?'long':'short',weekday:long?'long':undefined,timeZone:'UTC'})}
 const escapeName=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-function celebrate(layer=document.body){
-if(!muted)try{ctx??=new AudioContext();ctx.resume();let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.setValueAtTime(460,t);o.frequency.exponentialRampToValueAtTime(1080,t+.12);g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.34);o.connect(g).connect(ctx.destination);o.start();o.stop(t+.35)}catch{}
+function celebrate(layer=document.body,play=true){
+if(play&&!muted)try{ctx??=new AudioContext();ctx.resume();let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.setValueAtTime(460,t);o.frequency.exponentialRampToValueAtTime(1080,t+.12);g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.34);o.connect(g).connect(ctx.destination);o.start();o.stop(t+.35)}catch{}
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
 for(let i=0;i<80;i++){let p=document.createElement('i');p.style.cssText='left:'+Math.random()*100+'%;top:-15px;background:'+colors[i%5];layer.append(p);p.style.pointerEvents="none";p.animate([{transform:'translateY(0)'},{transform:'translate('+(Math.random()*240-120)+'px,110vh) rotate(750deg)'}],{duration:1100+Math.random()*1000,delay:Math.random()*350}).onfinish=()=>p.remove()}}
 function create(name){name=name.trim();if(!valid(name))return;list.unshift({name,start:day(),week:[...draft],ice:[],days:[],color:colors[list.length%5]});habit.value='';draft=[...all];save()}
@@ -85,15 +93,47 @@ function streak(h,t){
  }
  return n
 }
+let winStart,winEnd
+function fullDay(t){
+ const result=summary(list,[t])
+ return result.num>0&&result.num===result.yes
+}
+function clearWin(){
+ clearTimeout(winStart);clearTimeout(winEnd);victory.hidden=true
+}
+function champion(t){
+ clearWin()
+ winStart=setTimeout(()=>{
+ if(t!==day()||!fullDay(t))return
+ victory.innerHTML='<b>🏆 ¡Eres lo máximo!</b>Completaste el 100 % de tus hábitos de hoy.'
+ victory.hidden=false
+ winEnd=setTimeout(clearWin,2900)
+ if(!muted&&ctx)try{
+ // Short sparkling arcade effect with a rising sweep and a bright tail.
+ for(const [delay,hz,length,volume] of [[0,370,.32,.12],[.15,740,.55,.08],[.24,1480,.72,.05],[.28,2220,.6,.02]]){
+ const tone=ctx.createOscillator(),gain=ctx.createGain(),start=ctx.currentTime+delay
+ tone.frequency.setValueAtTime(hz,start)
+ tone.frequency.exponentialRampToValueAtTime(hz*(delay?1.02:2),start+length*.5)
+ gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(volume,start+.012)
+ gain.gain.exponentialRampToValueAtTime(.0001,start+length)
+ tone.connect(gain).connect(ctx.destination);tone.start(start);tone.stop(start+length)
+ }
+ }catch{}
+ celebrate(document.body,false)
+ },900)
+}
 function toggle(i,d){
  let h=list[i];if(d>day())return
  h.start=Math.min(h.start,d)
  closeDays(h,day())
  let on=!done(h,d);h.days=on?[...h.days,d]:h.days.filter(x=>x!==d)
+ const won=on&&d===day()&&due(h,d)&&fullDay(d)
+ if(d===day()&&!fullDay(d))clearWin()
  save();if(on){
  celebrate()
+ if(won)champion(d)
  if(d===day()&&h.reward&&!h.claims?.[d]){
- const ready=Date.now()+(matchMedia('(prefers-reduced-motion: reduce)').matches?400:2400)
+ const ready=Date.now()+(won?4100:matchMedia('(prefers-reduced-motion: reduce)').matches?400:2400)
  pending.push({h,d,ready});setTimeout(nextPrize,ready-Date.now()+10)
  }
  }
@@ -216,7 +256,8 @@ function render(){
  main.insertAdjacentHTML('beforeend',tab===1?calendar(group,t):graphs(group,t));return
  }
  let s=summary(list,[t])
- progress.innerHTML='<div><h2>'+s.yes+' de '+s.num+' completados</h2><p>'+(!list.length?'Agregá tu primer hábito.':!s.num?'Hoy toca descansar.':s.num===s.yes?'¡Cumpliste todo por hoy!':'Programados para hoy')+'</p></div><div class="ring" style="--p:'+(s.pct||0)+'%"><span>'+s.str+'</span></div>'
+ progress.classList.toggle('complete',s.num>0&&s.num===s.yes)
+ progress.innerHTML='<div><h2>'+s.yes+' de '+s.num+' completados</h2><p>'+(!list.length?'Agregá tu primer hábito.':!s.num?'Hoy toca descansar.':s.num===s.yes?'🏆 ¡Eres lo máximo!':'Programados para hoy')+'</p></div><div class="ring" style="--p:'+(s.pct||0)+'%"><span>'+s.str+'</span></div>'
  main.innerHTML=list.map((h,i)=>{
  let active=done(h,t),n=streak(h,t),dates=range(t,30),m=summary([h],dates)
  return `<article style="--a:${h.color}"><div class="row"><h2>${escapeName(h.name)}</h2><button class="edit" aria-label="Editar hábito" onclick="edit(${i})">•••</button></div>
