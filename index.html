@@ -12,14 +12,15 @@ nav,article,dialog{background:#191d20;border-radius:20px;border:1px solid #282e3
 .bar{height:10px;background:#313739;border-radius:8px;overflow:hidden}.bar div{height:100%;background:var(--a)}.plot{display:flex;height:150px;gap:4px;align-items:end;background:repeating-linear-gradient(#303539 0 1px,transparent 1px 25%)}.plot div{flex:1;background:var(--lime);border-radius:5px 5px 0 0;min-height:2px;text-align:center;color:#111;font-weight:bold}
 dialog{margin:auto;width:min(92%,450px);color:white}dialog::backdrop{background:#000b}dialog input{width:100%;margin:18px 0}.edit{padding:6px 12px;color:var(--gray)}.ideas{display:flex;gap:8px;flex-wrap:wrap}.ideas button{font-size:13px}i{position:fixed;pointer-events:none;width:7px;height:13px;z-index:5}summary{cursor:pointer}article p{line-height:1.6}
 @media(max-width:480px){article{padding:14px}.grid{gap:4px}.grid button{height:32px}nav button{padding:12px 4px}body{padding:18px 12px}}
+nav{gap:2px}nav button{padding-inline:2px;font-size:13px}.week,.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}.week button{padding:10px 0;font-size:13px}.week [aria-pressed=true]{background:#344327;color:var(--lime);box-shadow:inset 0 0 0 1px #607e40}.week{margin:10px 0 18px}.month{margin:22px 0;color:var(--gray);font-size:12px}.month button{padding:4px 0;aspect-ratio:1;position:relative;border-radius:10px;color:white;background:#22282d}.month span{display:block;font-size:10px}.month .good{background:#10775d}.month .mid{background:#925810}.month .bad{background:#893945}.ice,.month .ice{background:#154f83;color:#c1eaff}.month .pick{outline:2px solid var(--lime)}button:disabled{opacity:.32;cursor:default}.off{opacity:.52}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tiles div{padding:16px;background:color-mix(in srgb,currentColor 9%,#0e1215);border-radius:16px;font-size:23px;font-weight:800}.tiles span{display:block;color:#c3cbd1;font-size:12px;font-weight:500;margin-top:6px}select{width:100%;padding:12px;border-radius:12px;background:#191d20;border:1px solid #363c40;font:inherit}.wrap{flex-wrap:wrap}.row span{overflow-wrap:anywhere}.tiny{font-size:12px;padding:9px}.month button:focus-visible{outline:2px solid white}article svg{width:100%}.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px}.month button:disabled{background:none}#modal{max-height:95vh}
 </style>
 <header><strong><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.7" stroke-linecap="round"><path d="M21 11A9 9 0 1 1 14 3M8 11l4 4L22 4"/></svg>HABIT<em>BRO</em></strong><button id="sound" aria-label="Sonido"></button></header>
 <small id="dateLabel"></small><h1 id="heading"></h1>
-<nav><button id="home">▦　Hábitos</button><button id="stats">▥　Estadísticas</button></nav>
+<nav><button id="home">Hábitos</button><button id="cal">Calendario</button><button id="stats">Estadísticas</button></nav>
 <section id="entry"><article class="row" id="progress"></article>
-<form id="add"><input required maxlength="65" id="habit" aria-label="Nombre del hábito" placeholder="Nombre del hábito"><button class="primary">＋ Agregar</button></form></section>
+<form id="add"><input required maxlength="65" id="habit" aria-label="Nombre del hábito" placeholder="Nombre del hábito"><button class="primary">＋ Agregar</button></form><p>Repetir cada semana</p><div id="newWeek" class="week"></div></section>
 <main></main><footer>Tu progreso se guarda en este navegador.</footer>
-<dialog id="modal"><form id="change" style="display:block"><h2>Editar hábito</h2><input aria-label="Nuevo nombre" id="rename" required maxlength="65"><div class="row"><button type="button" id="removeBtn" style="color:#ffa39c">Eliminar</button><button type="button" onclick="modal.close()">Cancelar</button><button class="primary">Guardar</button></div></form></dialog>
+<dialog id="modal"><form id="change" style="display:block"><h2>Editar hábito</h2><input aria-label="Nuevo nombre" id="rename" required maxlength="65"><p>Días programados · Se aplican también al historial. Los registros se conservan.</p><div class="week" id="editWeek"></div><div class="row wrap"><button type="button" id="removeBtn" style="color:#ffa39c">Eliminar</button><button type="button" onclick="modal.close()">Cancelar</button><button class="primary">Guardar</button></div></form></dialog>
 <script>
 const main=document.querySelector('main'),colors=['#c5fa70','#89d9ff','#d4afff','#ffbf84','#80eed8'],key='habitbro.v1'
 let list=[],muted=false,chart=false,editing,ctx,period=7
@@ -28,36 +29,116 @@ function save(){try{localStorage.setItem(key,JSON.stringify(list))}catch{alert('
 function day(){let d=new Date();return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/86400000}
 function label(n,long=false){return new Date(n*86400000).toLocaleDateString('es-HN',{day:'numeric',month:long?'long':'short',weekday:long?'long':undefined,timeZone:'UTC'})}
 const escapeName=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-function streak(days,t){let set=new Set(days),n=set.has(t)?t:t-1,start=n;while(set.has(n))n--;return start-n}
-function toggle(i,d){let h=list[i],on=!h.days.includes(d);h.days=on?[...h.days,d]:h.days.filter(x=>x!==d);save();if(on)celebrate()}
 function celebrate(){
 if(!muted)try{ctx??=new AudioContext();ctx.resume();let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.frequency.setValueAtTime(460,t);o.frequency.exponentialRampToValueAtTime(1080,t+.12);g.gain.setValueAtTime(.14,t);g.gain.exponentialRampToValueAtTime(.001,t+.34);o.connect(g).connect(ctx.destination);o.start();o.stop(t+.35)}catch{}
 if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
 for(let i=0;i<80;i++){let p=document.createElement('i');p.style.cssText='left:'+Math.random()*100+'%;top:-15px;background:'+colors[i%5];document.body.append(p);p.animate([{transform:'translateY(0)'},{transform:'translate('+(Math.random()*240-120)+'px,110vh) rotate(750deg)'}],{duration:1100+Math.random()*1000,delay:Math.random()*350}).onfinish=()=>p.remove()}}
-function create(name){name=name.trim();if(!valid(name))return;list.unshift({name,days:[],color:colors[list.length%5]});habit.value='';save()}
+function create(name){name=name.trim();if(!valid(name))return;list.unshift({name,start:day(),week:[...draft],ice:[],days:[],color:colors[list.length%5]});habit.value='';draft=[...all];save()}
 function valid(name,index=-1){if(!name||list.some((h,i)=>i!==index&&h.name.toLowerCase()===name.toLowerCase())){alert('Escribí un nombre único.');return false}return true}
 add.onsubmit=e=>{e.preventDefault();create(habit.value)}
-function edit(i){editing=i;rename.value=list[i].name;modal.showModal()}
-change.onsubmit=e=>{e.preventDefault();let name=rename.value.trim();if(valid(name,editing)){list[editing].name=name;modal.close();save()}}
+function edit(i){editing=i;rename.value=list[i].name;changes=[...list[i].week];picker(editWeek,changes);modal.showModal()}
+change.onsubmit=e=>{e.preventDefault();let name=rename.value.trim();if(valid(name,editing)){list[editing].week=changes;list[editing].name=name;modal.close();save()}}
 removeBtn.onclick=()=>{if(confirm('¿Eliminar este hábito y todo su historial?')){list.splice(editing,1);modal.close();save()}}
-home.onclick=()=>{chart=false;render()};stats.onclick=()=>{chart=true;render()}
 sound.onclick=()=>{muted=!muted;try{localStorage.silent=muted?'yes':'no'}catch{}render()}
-let today
+const names=['Lu','Ma','Mi','Ju','Vi','Sá','Do'],all=names.map((_,i)=>i),date=d=>new Date(d*86400000),wd=d=>(d+3)%7
+let draft=[...all],changes,today,tab=0,selected=day(),filter=-1
+function picker(box,arr){
+ box.innerHTML=names.map((n,i)=>'<button type="button" aria-pressed="'+arr.includes(i)+'">'+n+'</button>').join('')
+ box.onclick=e=>{let i=[...box.children].indexOf(e.target);if(i<0)return
+ if(arr.includes(i)){if(arr.length===1)return alert('Seleccioná al menos un día.');arr.splice(arr.indexOf(i),1)}else arr.push(i)
+ picker(box,arr)}
+}
+const planned=(h,d)=>h.week.includes(wd(d)),due=(h,d)=>d>=h.start&&planned(h,d),done=(h,d)=>h.days.includes(d),cold=(h,d)=>due(h,d)&&h.ice.includes(d)
+function streak(h,t){
+ let n=0
+ for(let d=t;d>=h.start;d--){
+ if(!planned(h,d))continue
+ if(done(h,d))n++
+ else if(d!==t&&!cold(h,d))break
+ }
+ return n
+}
+function toggle(i,d){
+ let h=list[i];if(d>day())return
+ h.start=Math.min(h.start,d)
+ h.ice=h.ice.filter(x=>x!==d)
+ let on=!done(h,d);h.days=on?[...h.days,d]:h.days.filter(x=>x!==d)
+ save();if(on)celebrate()
+}
+function freeze(i,d){
+ let h=list[i];if(!due(h,d)||done(h,d)||d>=day())return
+ h.ice=cold(h,d)?h.ice.filter(x=>x!==d):[...h.ice,d];save()
+}
+function view(v,d=day()){tab=v;selected=d;filter=-1;render()}
+home.onclick=()=>view(0);cal.onclick=()=>view(1);stats.onclick=()=>view(2)
+function range(t,n){return Array.from({length:n},(_,j)=>t-n+1+j)}
+function summary(group,dates){
+ let yes=0,num=0,ice=0
+ for(let h of group)for(let d of dates)if(due(h,d)){num++;if(done(h,d))yes++;if(cold(h,d))ice++}
+ let pct=num?Math.round(100*yes/num):null
+ return {yes,num,ice,pct,str:num?pct+'%':'—'}
+}
 function render(){
-today=day();let t=today,total=list.length,count=list.filter(h=>h.days.includes(t)).length,pct=total?Math.round(count*100/total):0
-sound.textContent=muted?'🔇':'🔊';sound.setAttribute('aria-pressed',!muted)
-dateLabel.textContent=label(t,true)+' · Hoy';heading.textContent=chart?'Tu progreso':'Tus hábitos'
-home.setAttribute('aria-pressed',!chart);stats.setAttribute('aria-pressed',chart);entry.hidden=chart
-progress.innerHTML='<div><h2>'+count+' de '+total+' completados</h2><div class="sub">'+(!total?'Agregá tu primer hábito para empezar.':count===total?'¡Cumpliste todo por hoy!':'Cada día cuenta.')+'</div></div><div class="ring" style="--p:'+pct+'%"><span>'+pct+'%</span></div>'
-if(chart)return graphs(t)
-main.innerHTML=list.map((h,i)=>{
-let active=h.days.includes(t),n=streak(h.days,t)
-return '<article style="--a:'+h.color+'"><div class="row"><h2>'+escapeName(h.name)+'</h2><button class="edit" aria-label="Editar hábito" onclick="edit('+i+')">•••</button></div><div class="row sub"><span>Racha · <b>'+n+(n===1?' día':' días')+'</b></span><span>Total · <b>'+h.days.length+(h.days.length===1?' día':' días')+'</b></span></div><button class="today '+(active?'on':'')+'" aria-pressed="'+active+'" onclick="toggle('+i+','+t+')">'+(active?'✓ Completado · Desmarcar':'○　Marcar hoy')+'</button><div class="row sub">Últimos 30 días <b>'+h.days.filter(d=>d>t-30&&d<=t).length+' / 30</b></div><div class="grid">'+Array.from({length:30},(_,j)=>{let d=t-29+j,on=h.days.includes(d);return '<button title="'+label(d)+'" aria-label="'+label(d)+'" aria-pressed="'+on+'" class="'+(on?'on':'')+'" onclick="toggle('+i+','+d+')">'+new Date(d*86400000).getUTCDate()+'</button>'}).join('')+'</div><div class="row sub">'+label(t-29)+'<span>Tocá para ajustar</span>Hoy</div></article>'
-}).join('')||'<article><h2>Ideas para empezar</h2><p>Elegí una o escribí tu propia meta.</p><div class="ideas">'+['Entrenar','Leer 20 minutos','Tomar agua','Caminar','Meditar'].map(x=>'<button onclick="create(this.textContent)">'+x+'</button>').join('')+'</div></article>'
+ let t=today=day()
+ for(let h of list){h.week??=[...all];h.ice??=[];h.start??=Math.min(t,...h.days)}
+ picker(newWeek,draft)
+ sound.textContent=muted?'🔇':'🔊';sound.setAttribute('aria-pressed',!muted)
+ dateLabel.textContent=label(t,true)+' · Hoy';heading.textContent=['Tus hábitos','Calendario','Estadísticas'][tab]
+ ;[home,cal,stats].forEach((b,i)=>b.setAttribute('aria-pressed',tab===i))
+ entry.hidden=tab!==0
+ if(filter>=list.length)filter=-1
+ if(tab){
+ main.innerHTML='<select aria-label="Filtrar hábitos" onchange="filter=+this.value;render()"><option value="-1">Todos los hábitos</option>'+list.map((h,i)=>'<option value="'+i+'" '+(filter===i?'selected':'')+'>'+escapeName(h.name)+'</option>').join('')+'</select>'
+ let group=filter<0?list:[list[filter]]
+ main.insertAdjacentHTML('beforeend',tab===1?calendar(group,t):graphs(group,t));return
+ }
+ let s=summary(list,[t])
+ progress.innerHTML='<div><h2>'+s.yes+' de '+s.num+' completados</h2><p>'+(!list.length?'Agregá tu primer hábito.':!s.num?'Hoy toca descansar.':s.num===s.yes?'¡Cumpliste todo por hoy!':'Programados para hoy')+'</p></div><div class="ring" style="--p:'+(s.pct||0)+'%"><span>'+s.str+'</span></div>'
+ main.innerHTML=list.map((h,i)=>{
+ let active=done(h,t),n=streak(h,t),dates=range(t,30),m=summary([h],dates)
+ return `<article style="--a:${h.color}"><div class="row"><h2>${escapeName(h.name)}</h2><button class="edit" aria-label="Editar hábito" onclick="edit(${i})">•••</button></div>
+ <p>${h.week.length===7?'Todos los días':names.filter((_,j)=>h.week.includes(j)).join(' · ')}</p>
+ <div class="row sub"><span>Racha · <b>${n} ${n===1?'día':'días'}</b></span><span>Total · <b>${h.days.length} días</b></span></div>
+ <button class="today ${active?'on':''}" aria-pressed="${active}" onclick="toggle(${i},${t})">${active?'✓ Completado · Desmarcar':planned(h,t)?'○　Marcar hoy':'Descanso · Registrar extra'}</button>
+ <div class="row sub">Últimos 30 días <b>${m.yes} / ${m.num} previstos</b></div>
+ <div class="grid">${dates.map(d=>`<button title="${label(d)}" aria-label="${label(d)} ${cold(h,d)?'congelado':''}" aria-pressed="${done(h,d)}" class="${done(h,d)?'on':cold(h,d)?'ice':due(h,d)?'':'off'}" onclick="toggle(${i},${d})">${date(d).getUTCDate()}</button>`).join('')}</div>
+ <div class="row sub">${label(t-29)}<span>Tocá para ajustar</span>Hoy</div>
+ <button class="tiny ice" onclick="tab=1;filter=${i};selected=${t-1};render()">❄ Congelar un día</button></article>`
+ }).join('')||'<article><h2>Ideas para empezar</h2><p>Elegí una o escribí tu propia meta.</p><div class="ideas">'+['Entrenar','Leer 20 minutos','Tomar agua','Caminar','Meditar'].map(x=>'<button onclick="create(this.textContent)">'+x+'</button>').join('')+'</div></article>'
 }
-function graphs(t){
-let dates=Array.from({length:period},(_,i)=>t-period+1+i),values=dates.map(d=>list.filter(h=>h.days.includes(d)).length),max=Math.max(1,...values)
-main.innerHTML='<nav>'+[7,30].map(n=>'<button aria-pressed="'+(period===n)+'" onclick="period='+n+';render()">'+n+' días</button>').join('')+'</nav><article><h2>'+values.reduce((a,b)=>a+b,0)+' registros</h2><p>Hábitos completados por día · Máximo diario '+Math.max(...values)+'</p><div class="plot">'+values.map((v,i)=>'<div title="'+label(dates[i])+' · '+v+'" style="height:'+100*v/max+'%">'+(period===7&&v?v:'')+'</div>').join('')+'</div><div class="row sub">'+label(dates[0])+'<span>Hoy</span></div></article><article><h2>Días por hábito</h2>'+(list.map(h=>{let n=dates.filter(d=>h.days.includes(d)).length;return '<div style="--a:'+h.color+'"><div class="row sub"><span style="overflow-wrap:anywhere">'+escapeName(h.name)+'</span><b style="white-space:nowrap">'+n+' / '+period+'</b></div><div class="bar"><div style="width:'+100*n/period+'%"></div></div></div>'}).join('')||'<p>Agregá un hábito para ver tus resultados.</p>')+'</article>'
+function shiftMonth(n){let a=date(selected);selected=Math.min(today,Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+n,1)/86400000);render()}
+function calendar(group,t){
+ let a=date(selected),first=selected-a.getUTCDate()+1,last=Date.UTC(a.getUTCFullYear(),a.getUTCMonth()+1,0)/86400000
+ let m=summary(group,range(Math.min(t,last),Math.min(t,last)-first+1))
+ return `<article><div class="row"><button aria-label="Mes anterior" onclick="shiftMonth(-1)">‹</button><h2 style="font-size:17px;text-transform:capitalize">${a.toLocaleDateString('es',{month:'long',year:'numeric',timeZone:'UTC'})}</h2><button aria-label="Mes siguiente" ${last>=t?'disabled':''} onclick="shiftMonth(1)">›</button></div>
+ <div class="month">${names.map(n=>'<div>'+n+'</div>').join('')}${'<div></div>'.repeat(wd(first))}${range(last,last-first+1).map(d=>{
+ let s=summary(group,[d]),c=d>t||!s.num?'':s.ice?'ice':s.pct>=70?'good':s.pct>=40?'mid':'bad'
+ return `<button class="${c} ${selected===d?'pick':''}" ${d>t?'disabled':''} onclick="selected=${d};render()">${date(d).getUTCDate()}<span>${c?(s.ice?'❄':'')+s.str:group.some(h=>done(h,d))?'＋':''}</span></button>`
+ }).join('')}</div>
+ <div class="legend"><span style="color:#ff939b">● &lt;40%</span><span style="color:#ffc060">● 40–69%</span><span style="color:#49dfaf">● 70–100%</span><span style="color:#8ecaff">❄ Congelado</span></div>
+ <p>Mes · ${m.yes} de ${m.num} previstos · ${m.str} · ${m.ice} congelados</p></article>
+ <article><div class="row"><h2>${label(selected,true)}</h2><button class="tiny" onclick="selected=day();render()">Hoy</button></div>
+ <p>Elegí una fecha pasada para congelar una falta. El hielo conserva la racha sin sumar un día cumplido.</p>
+ ${group.map(h=>{
+ let i=list.indexOf(h),d=selected,ok=done(h,d),f=cold(h,d)
+ return `<div style="border-top:1px solid #34393d;padding:12px 0"><span style="overflow-wrap:anywhere">${escapeName(h.name)}</span><p>${ok?planned(h,d)?'✓ Cumplido':'✓ Extra':f?'❄ Congelado':d<h.start?'Antes del inicio':!planned(h,d)?'Descanso':d===t?'Pendiente':'Sin cumplir'}</p><div class="row wrap"><button class="tiny" onclick="toggle(${i},${d})">${ok?'Desmarcar':'Marcar'}</button>${due(h,d)&&!ok&&d<t?`<button class="tiny ice" onclick="freeze(${i},${d})">${f?'Descongelar':'❄ Congelar'}</button>`:''}</div></div>`
+ }).join('')||'<p>Agregá un hábito para empezar.</p>'}</article>`
 }
-read();render();onstorage=()=>{modal.close();read();render()};setInterval(()=>{if(day()!==today)render()},15000);document.onvisibilitychange=()=>{if(!document.hidden&&day()!==today)render()}
+function graphs(group,t){
+ const avg=(n,end=t)=>summary(group,range(end,n)),a=avg(7),b=avg(30),prev=avg(7,t-7)
+ let diff=a.pct===null||prev.pct===null?'—':(a.pct>prev.pct?'+':'')+(a.pct-prev.pct)+' pp'
+ let dates=range(t,period),s=avg(period),points=dates.map((d,j)=>({x:38+268*j/(period-1),v:avg(1,d).pct,d})).filter(p=>p.v!==null)
+ let line=points.map(p=>p.x+','+(130-p.v*1.14)).join(' ')
+ return `<div class="tiles" style="margin-top:16px">${[[a.str,'Cumplimiento · 7 días','#50deae'],[b.str,'Cumplimiento · 30 días','#aba4ff'],[diff,'Frente a los 7 días previos','#ffbe61'],[s.ice,'Congelados · '+period+' días','#8bd3ff']].map(([v,n,c])=>'<div style="color:'+c+'">'+v+'<span>'+n+'</span></div>').join('')}</div>
+ <nav>${[7,30].map(n=>'<button aria-pressed="'+(period===n)+'" onclick="period='+n+';render()">'+n+' días</button>').join('')}</nav>
+ <article><h2>Constancia diaria</h2><p>${s.yes} de ${s.num} cumplimientos previstos · ${s.str}</p>
+ <svg viewBox="0 0 320 158" role="img" aria-label="Porcentaje diario de hábitos cumplidos"><defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#34daa4" stop-opacity=".28"/><stop offset="100%" stop-color="#34daa4" stop-opacity="0"/></linearGradient></defs>
+ ${[0,25,50,75,100].map(v=>`<path stroke="#343b40" d="M38 ${130-v*1.14}H306"/><text x="0" y="${133-v*1.14}" fill="#abb5bc" font-size="10">${v}%</text>`).join('')}
+ ${points.length?`<polygon points="${points[0].x},130 ${line} ${points.at(-1).x},130" fill="url(#fade)"/><polyline points="${line}" fill="none" stroke="#43dbae" stroke-width="2"/>`:''}
+ ${points.map(p=>`<circle cx="${p.x}" cy="${130-p.v*1.14}" r="3" fill="#43dbae"><title>${label(p.d)} · ${p.v}%</title></circle>`).join('')}
+ ${dates.map((d,j)=>period===7||[0,7,14,21,29].includes(j)?`<text text-anchor="middle" x="${38+268*j/(period-1)}" y="150" fill="#abb5bc" font-size="10">${period===7?names[wd(d)]:date(d).getUTCDate()}</text>`:'').join('')}</svg>
+ <p>${points.length?'Cada punto representa un día programado.':'Sin días programados en este período.'} Los descansos y extras quedan fuera del cálculo. Las faltas congeladas siguen contando como faltas.</p></article>
+ <article><h2>Por hábito</h2>${group.map(h=>{let m=summary([h],dates);return `<div style="--a:${h.color}"><div class="row sub"><span>${escapeName(h.name)}</span><b style="white-space:nowrap">${m.yes}/${m.num} · ${m.str}</b></div><div class="bar"><div style="width:${m.pct||0}%"></div></div></div>`}).join('')||'<p>Agregá tu primer hábito.</p>'}</article>`
+}
+read();render();if(list.length)save();onstorage=()=>{modal.close();read();render()};setInterval(()=>{if(day()!==today)render()},15000);document.onvisibilitychange=()=>{if(!document.hidden&&day()!==today)render()}
 </script></html>
